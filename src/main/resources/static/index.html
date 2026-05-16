@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Testador de Microserviço - Synthea Master Table</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 min-h-screen p-6 font-sans">
+
+    <div class="max-w-6xl mx-auto space-y-6">
+        <header class="bg-blue-600 text-white p-6 rounded-xl shadow-md">
+            <h1 class="text-2xl font-bold">🧪 Dashboard de Testes API IPOG</h1>
+            <p class="text-sm opacity-90 mt-1">Endpoint base: <code class="bg-blue-700 px-2 py-0.5 rounded">/api/v1/master-table</code></p>
+        </header>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+            
+            <div class="bg-white p-5 rounded-xl shadow space-y-4">
+                <h2 class="text-lg font-semibold text-gray-700 border-b pb-2">🔍 Consultar Registros</h2>
+                
+                <div class="space-y-2">
+                    <label class="block text-xs font-bold text-gray-600 uppercase">Filtrar por Patient UUID (Opcional)</label>
+                    <input type="text" id="filterPatientId" placeholder="Ex: 550e8400-e29b-41d4-a716-446655440000" class="w-full p-2 text-sm border rounded">
+                    
+                    <div class="grid grid-cols-2 gap-2 text-xs">
+                        <div>
+                            <label class="block font-bold text-gray-600 uppercase">Página</label>
+                            <input type="number" id="page" value="0" min="0" class="w-full p-2 border rounded">
+                        </div>
+                        <div>
+                            <label class="block font-bold text-gray-600 uppercase">Tamanho</label>
+                            <input type="number" id="size" value="10" min="1" class="w-full p-2 border rounded">
+                        </div>
+                    </div>
+
+                    <button onclick="getAllRecords()" class="w-full bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded text-sm transition">
+                        Buscar Registros
+                    </button>
+                </div>
+
+                <div class="space-y-2 pt-4 border-t">
+                    <label class="block text-xs font-bold text-gray-600 uppercase">Buscar por ID do Registro (UUID)</label>
+                    <input type="text" id="searchId" placeholder="ID único do registro" class="w-full p-2 text-sm border rounded">
+                    <button onclick="getRecordById()" class="w-full bg-gray-700 hover:bg-gray-800 text-white font-bold py-2 px-4 rounded text-sm transition">
+                        Buscar por ID
+                    </button>
+                </div>
+
+                <div class="space-y-2 pt-4 border-t">
+                    <label class="block text-xs font-bold text-gray-600 uppercase text-red-600">Excluir Registro (DELETE)</label>
+                    <input type="text" id="deleteId" placeholder="ID para deletar" class="w-full p-2 text-sm border rounded">
+                    <button onclick="deleteRecord()" class="w-full bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-4 rounded text-sm transition">
+                        Remover Registro
+                    </button>
+                </div>
+            </div>
+
+            <div class="bg-white p-5 rounded-xl shadow space-y-4 md:col-span-2">
+                <h2 class="text-lg font-semibold text-gray-700 border-b pb-2">📝 Criar / Modificar Registro (JSON payload)</h2>
+                
+                <div class="space-y-2">
+                    <label class="block text-xs font-bold text-gray-600 uppercase">ID do Registro (Preencher apenas se for atualizar - PUT)</label>
+                    <input type="text" id="recordId" placeholder="Deixe em branco para novo registro (POST)" class="w-full p-2 text-sm border rounded bg-yellow-50">
+                </div>
+
+                <div class="space-y-2">
+                    <label class="block text-xs font-bold text-gray-600 uppercase">JSON do Objeto (MasterTableRecord)</label>
+                    <textarea id="jsonPayload" rows="8" class="w-full p-2 font-mono text-xs border rounded bg-gray-50" placeholder='{
+  "patientId": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+  "first": "Bruno",
+  "last": "Silva",
+  "gender": "M",
+  "codeCondition": "44054006",
+  "descriptionCondition": "Diabetes Mellitus Type 2"
+}'></textarea>
+                </div>
+
+                <div class="flex gap-2">
+                    <button onclick="submitRecord('POST')" class="flex-1 bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded text-sm transition">
+                        Enviar Novo (POST)
+                    </button>
+                    <button onclick="submitRecord('PUT')" class="flex-1 bg-amber-500 hover:bg-amber-600 text-white font-bold py-2 px-4 rounded text-sm transition">
+                        Atualizar Existente (PUT)
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div class="bg-gray-900 text-green-400 p-5 rounded-xl shadow-lg font-mono text-sm space-y-2">
+            <div class="flex justify-between items-center border-b border-gray-700 pb-2 mb-2">
+                <span class="text-gray-400 font-bold">🖥️ Console de Resposta da API:</span>
+                <span id="httpStatus" class="px-2 py-0.5 rounded text-xs font-bold bg-gray-800 text-gray-300">Status: -</span>
+            </div>
+            <pre id="jsonOutput" class="overflow-x-auto max-h-96 whitespace-pre-wrap">Aguardando requisições...</pre>
+        </div>
+    </div>
+
+    <script>
+        const BASE_URL = '/api/v1/master-table';
+
+        // Helper para atualizar visualmente o console
+        function updateConsole(status, data) {
+            const statusEl = document.getElementById('httpStatus');
+            statusEl.innerText = `Status: ${status}`;
+            
+            if (status >= 200 && status < 300) {
+                statusEl.className = "px-2 py-0.5 rounded text-xs font-bold bg-green-900 text-green-300";
+            } else {
+                statusEl.className = "px-2 py-0.5 rounded text-xs font-bold bg-red-900 text-red-300";
+            }
+
+            document.getElementById('jsonOutput').innerText = typeof data === 'object' 
+                ? JSON.stringify(data, null, 2) 
+                : data;
+        }
+
+        // GET - Listar todos ou filtrar por paciente
+        async function getAllRecords() {
+            const patientId = document.getElementById('filterPatientId').value.trim();
+            const page = document.getElementById('page').value || 0;
+            const size = document.getElementById('size').value || 10;
+
+            let url = `${BASE_URL}?page=${page}&size=${size}`;
+            if (patientId) {
+                url += `&patientId=${patientId}`;
+            }
+
+            try {
+                const response = await fetch(url);
+                const data = await response.json();
+                updateConsole(response.status, data);
+            } catch (err) {
+                updateConsole('Erro', err.message);
+            }
+        }
+
+        // GET/{id} - Buscar registro específico
+        async function getRecordById() {
+            const id = document.getElementById('searchId').value.trim();
+            if (!id) return alert('Por favor, insira o UUID do registro!');
+
+            try {
+                const response = await fetch(`${BASE_URL}/${id}`);
+                if (response.status === 204 || response.status === 404) {
+                    updateConsole(response.status, 'Registro não encontrado.');
+                    return;
+                }
+                const data = await response.json();
+                updateConsole(response.status, data);
+            } catch (err) {
+                updateConsole('Erro', err.message);
+            }
+        }
+
+        // POST & PUT - Enviar payloads de dados
+        async function submitRecord(method) {
+            const id = document.getElementById('recordId').value.trim();
+            const rawJson = document.getElementById('jsonPayload').value.trim();
+            
+            if (method === 'PUT' && !id) {
+                return alert('Para atualizar (PUT), informe o ID do registro no campo específico.');
+            }
+
+            let url = method === 'PUT' ? `${BASE_URL}/${id}` : BASE_URL;
+            let payload;
+
+            try {
+                payload = JSON.parse(rawJson);
+            } catch (e) {
+                return alert('O corpo do objeto não é um JSON válido. Verifique as vírgulas e aspas duplas.');
+            }
+
+            try {
+                const response = await fetch(url, {
+                    method: method,
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await response.json();
+                updateConsole(response.status, data);
+            } catch (err) {
+                updateConsole('Erro', err.message);
+            }
+        }
+
+        // DELETE - Remover registro do banco
+        async function deleteRecord() {
+            const id = document.getElementById('deleteId').value.trim();
+            if (!id) return alert('Informe o UUID do registro que deseja deletar!');
+
+            if (!confirm('Deseja realmente remover esse registro permanentemente?')) return;
+
+            try {
+                const response = await fetch(`${BASE_URL}/${id}`, { method: 'DELETE' });
+                if (response.status === 244 || response.status === 204) {
+                    updateConsole(response.status, 'Registro deletado com sucesso (Sem conteúdo de retorno).');
+                } else {
+                    updateConsole(response.status, 'Falha ao deletar.');
+                }
+            } catch (err) {
+                updateConsole('Erro', err.message);
+            }
+        }
+    </script>
+</body>
+</html>
